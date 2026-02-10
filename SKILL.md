@@ -85,44 +85,39 @@ All commands also support `--json` for structured output.
 
 ## How the X Algorithm Works (Summary)
 
-The "For You" feed is ranked by **Phoenix**, a Grok-based transformer model. For every tweet shown to a user, Phoenix predicts 19 engagement probabilities. The final score is:
+The "For You" feed is ranked by a multi-task neural network (MaskNet architecture). For every tweet-user pair, the model predicts engagement probabilities. The final score is a weighted sum.
 
-```
-Score = SUM(positive_weight_i * P(positive_action_i))
-      - SUM(negative_weight_i * P(negative_action_i))
-```
+### Published Production Weights (twitter/the-algorithm, April 2023)
 
-### The 19 Signals
+These are the actual weights from the open-source release — they determine how much each engagement type affects ranking:
 
-**Positive (higher = better ranking):**
-1. **Like** — Will they tap the heart?
-2. **Reply** — Will they write a reply?
-3. **Repost** — Will they retweet?
-4. **Photo Expand** — Will they tap to expand an image?
-5. **Click** — Will they click to read more?
-6. **Profile Click** — Will they visit the author's profile?
-7. **Video Quality View** — Will they watch the video? (only for videos above a minimum duration)
-8. **Share** — Will they share it?
-9. **Share via DM** — Will they send it to someone in DMs?
-10. **Share via Copy Link** — Will they copy the link?
-11. **Dwell** — Will they pause and read?
-12. **Dwell Time** — How long will they spend reading?
-13. **Quote Tweet** — Will they quote it?
-14. **Quoted Click** — Will they click a quoted tweet within it?
-15. **Follow Author** — Will they follow the author?
+| Model Head | Weight | What It Means |
+|-----------|--------|---------------|
+| **Reply Engaged by Author** | **75.0** | Someone replies AND author engages back — **by far the strongest signal** |
+| **Reply** | **13.5** | Will they write a reply? |
+| **Good Profile Click** | **12.0** | Will they visit profile AND engage? |
+| **Good Click V1** (convo+fav/reply) | **11.0** | Will they click into convo and like/reply? |
+| **Good Click V2** (convo+2min dwell) | **10.0** | Will they click in and stay 2+ minutes? |
+| **Retweet** | **1.0** | Will they retweet? |
+| **Like** | **0.5** | Will they tap the heart? |
+| **Video 50% Playback** | **0.005** | Will they watch 50%+ of video? |
+| **Negative Feedback** | **-74.0** | Will they click "show less", block, or mute? |
+| **Report** | **-369.0** | Will they report the tweet? **Heaviest penalty** |
 
-**Negative (trigger down-ranking):**
-16. **Not Interested** — Will they tap "not interested"?
-17. **Block** — Will they block the author?
-18. **Mute** — Will they mute the author?
-19. **Report** — Will they report the tweet?
+**Key insight:** Likes (0.5x) and retweets (1.0x) barely matter. Replies (13.5x) and especially conversation engagement (75.0x) dominate. A tweet that sparks genuine back-and-forth is worth 150x more than one that just gets likes.
 
-### Other Ranking Factors
+### The 19 Display Signals
 
-- **Author Diversity:** Exponential decay penalty for multiple posts from the same author in one feed. Posting too often = each post gets less reach.
-- **Out-of-Network Discount:** Tweets from accounts the user doesn't follow get a score penalty. More followers = more in-network advantage.
-- **Freshness:** AgeFilter removes tweets past a maximum age. Recency matters.
-- **Original Content:** Retweet deduplication means original posts beat reposts.
+Our tool maps to 19 granular signals (0-10 scale each) for detailed analysis, based on the model heads above plus signals appearing in the training data (share, share_dm, share_copy_link, photo_expand, bookmark, follow, dwell).
+
+### Ranking Multipliers (Applied After Scoring)
+
+- **Out-of-Network Discount:** 0.75x for tweets from accounts you don't follow
+- **Reply Discount:** 0.75x for reply tweets
+- **Author Diversity:** Exponential decay — 2nd post from same author gets ~0.625x, 3rd ~0.44x, approaches 0.25x floor
+- **Feedback Fatigue:** "See Fewer" reduces score to 0.2x, recovering over 140 days
+- **Freshness:** AgeFilter removes tweets past maximum age
+- **Original Content:** Retweet deduplication means original posts beat reposts
 
 ## Viral Tweet Methodology
 
@@ -139,13 +134,13 @@ Before writing, clarify:
 
 Select a format that matches the content. Run `bun run x-algo.ts formats` for templates.
 
-| Content Type | Best Format | Primary Signals |
-|-------------|-------------|-----------------|
-| Knowledge/insight | Data drop, listicle | repost, share, copy_link |
-| Opinion | Hot take, contrarian reframe | reply, quote, favorite |
-| Experience | Story, before/after | dwell, profile_click, follow |
-| Question | Question/poll | reply, quote, click |
-| Announcement | Thread starter | click, dwell, follow |
+| Content Type | Best Format | Key Algorithm Signals |
+|-------------|-------------|----------------------|
+| Opinion | Hot take, contrarian reframe | **reply (13.5x), conversation (75.0x)** |
+| Question | Question/poll | **reply (13.5x), conversation (75.0x)**, click (11.0x) |
+| Experience | Story, before/after | **profile_click (12.0x)**, dwell (10.0x) |
+| Knowledge/insight | Data drop, listicle | click (11.0x), dwell (10.0x), share |
+| Announcement | Thread starter | click (11.0x), dwell (10.0x) |
 
 ### 3. Craft the Hook
 
@@ -158,43 +153,33 @@ The first line determines whether someone stops scrolling. Strong hooks:
 
 Weak hooks: generic statements, "I think...", "Just wanted to share...", starting with a link.
 
-### 4. Maximize Positive Signals
+### 4. Maximize Positive Signals (Ranked by Algorithm Weight)
 
-For each positive signal, what drives it:
+Focus efforts on the highest-weight signals first:
 
-**Likes** — Clear, quotable insight. Something people agree with and want to endorse.
+**Conversation (75.0x)** — THE most important factor. Write tweets that spark genuine back-and-forth. Ask questions, invite discussion ("what do you think?", "agree or disagree?"), present debatable ideas. A tweet that generates thoughtful replies where you engage back is worth 150x more than one that just gets likes.
 
-**Replies** — Ask a genuine question. Present something debatable. Leave room for people to add their take.
+**Replies (13.5x)** — Ask genuine questions. Present something debatable. Leave room for people to add their take. Use conversation starters like "what's your take?", "thoughts?", "am I wrong?"
 
-**Reposts** — Content that makes the sharer look smart/informed. Data, frameworks, curated knowledge.
+**Profile Click + Engage (12.0x)** — Demonstrate unique expertise. Share personal experience, original frameworks, build logs. Make people think "who is this person?" and click through to your profile. Use patterns like "I built...", "after X years...", "my approach to...".
 
-**Shares (DM + Copy Link)** — "Save this" content. Tactical tips, step-by-step guides, reference material. Content people want to send to a specific person ("you need to see this").
+**Click Into Convo (11.0x)** — Tease information. Thread starters. "Here's what I found:". Content that creates curiosity and makes people click to read more.
 
-**Dwell / Dwell Time** — Substance. Multi-line formatting. Storytelling. Content that rewards reading carefully.
+**Dwell / Deep Engagement (10.0x)** — Substance. Multi-line formatting. Storytelling. Content that rewards reading carefully. Longer tweets with line breaks.
 
-**Quote Tweets** — Debatable takes. Content that invites "yes, and..." or "actually...". Frameworks people want to apply to their own context.
+**Reposts (1.0x)** — Content that makes the sharer look smart. Data, frameworks, curated knowledge. Relatively low weight.
 
-**Photo Expand** — Attach an image. Screenshots, charts, before/after comparisons, memes. Even text-as-image for long-form content.
+**Likes (0.5x)** — Clear, quotable insight. But likes barely matter in the algorithm — focus on replies and conversation instead.
 
-**Video Quality View** — Attach a video longer than the minimum threshold. Demos, walkthroughs, results.
-
-**Click** — Tease information. Thread starters. "Here's what I found:". Content that creates curiosity.
-
-**Profile Click** — Demonstrate expertise or personality. Make people think "who is this person?"
-
-**Follow Author** — Deliver unexpected value. Be the person they didn't know they needed to follow.
+**Video (0.005x)** — Nearly irrelevant weight. Don't optimize for video views — the algorithm barely cares.
 
 ### 5. Minimize Negative Signals
 
 What triggers each negative signal:
 
-**Not Interested** — Generic content, engagement bait ("like if you agree"), excessive hashtags, content outside the user's interests, low-quality takes.
+**Negative Feedback (-74.0x)** — Generic content, engagement bait ("like if you agree"), excessive hashtags, aggressive tone, excessive self-promotion, excessive caps. The model combines "show less", block, and mute into one prediction head. Getting any of these is 148x worse than getting a like.
 
-**Block** — Aggressive tone, personal attacks, unsolicited DM-style language, being abrasive.
-
-**Mute** — Posting too frequently about the same thing, excessive self-promotion, excessive caps, repetitive content patterns.
-
-**Report** — Spam, misleading content, harassment, policy violations.
+**Report (-369.0x)** — Spam, misleading content, harassment, policy violations. The single heaviest penalty in the entire algorithm — 738x the weight of a like. Getting reported is algorithmic death.
 
 ### 6. Analyze and Iterate
 
@@ -207,9 +192,10 @@ bun run x-algo.ts analyze "your draft tweet" --video   # if attaching a video
 ```
 
 Review the score, signal breakdown, and suggestions. Iterate on the draft. Target:
-- Score: 60+ is good, 75+ is excellent
+- Score: 65+ is good, 85+ is great, 95+ is exceptional
 - No negative signal above 3/10
-- At least 2-3 positive signals at 6+/10
+- Reply signal at 7+/10 (highest-impact signal in the algorithm)
+- At least 2-3 other positive signals at 6+/10
 
 Compare multiple versions:
 ```bash

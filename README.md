@@ -4,7 +4,7 @@ Tweet optimization agent for [Claude Code](https://claude.com/product/claude-cod
 
 ## What it does
 
-Encodes the [open-source X algorithm](https://github.com/xai-org/x-algorithm) into a CLI so your AI agent (or you) can score tweets against the 19 engagement signals the "For You" feed actually ranks on.
+Uses the [published production weights](https://github.com/twitter/the-algorithm) from the open-source X algorithm to score tweets against the actual engagement signals the "For You" feed ranks on.
 
 - **Score** any draft tweet 0-100 against all 19 algorithm signals
 - **Analyze** with full signal breakdown, hook detection, and suggestions
@@ -99,38 +99,26 @@ bun run x-algo.ts score "Before and after" --image --video
 | `--image` | photo_expand +5, dwell +1, click +1, favorite +1 |
 | `--video` | video_view +7, dwell +2, dwell_time +2, photo_expand +2, share +1, favorite +1 |
 
-## The 19 Algorithm Signals
+## Published Algorithm Weights
 
-The X algorithm predicts these engagement probabilities for every tweet. The final ranking score is a weighted sum: positive signals push the score up, negative signals pull it down.
+The composite score uses the actual production weights from [twitter/the-algorithm](https://github.com/twitter/the-algorithm) (April 2023). These determine how much each engagement type affects ranking:
 
-**Positive (15):**
+| Model Head | Weight | What it means |
+|-----------|--------|---------------|
+| Reply Engaged by Author | **75.0** | Someone replies AND author engages back |
+| Reply | **13.5** | Will they write a reply? |
+| Good Profile Click | **12.0** | Will they visit profile AND engage? |
+| Good Click V1 | **11.0** | Will they click into convo and like/reply? |
+| Good Click V2 | **10.0** | Will they click in and stay 2+ minutes? |
+| Retweet | **1.0** | Will they retweet? |
+| Like | **0.5** | Will they tap the heart? |
+| Video 50% Playback | **0.005** | Will they watch 50%+ of video? |
+| Negative Feedback | **-74.0** | Will they click "show less", block, or mute? |
+| Report | **-369.0** | Will they report it? |
 
-| # | Signal | What it predicts |
-|---|--------|-----------------|
-| 1 | Like | Will they tap the heart? |
-| 2 | Reply | Will they write a reply? |
-| 3 | Repost | Will they retweet? |
-| 4 | Photo Expand | Will they expand an image? |
-| 5 | Click | Will they click to read more? |
-| 6 | Profile Click | Will they visit the author's profile? |
-| 7 | Video Quality View | Will they watch the video? |
-| 8 | Share | Will they share it? |
-| 9 | Share (DM) | Will they send it via DM? |
-| 10 | Share (Copy Link) | Will they copy the link? |
-| 11 | Dwell | Will they pause and read? |
-| 12 | Dwell Time | How long will they spend reading? |
-| 13 | Quote Tweet | Will they quote-tweet it? |
-| 14 | Quoted Click | Will they click a quoted tweet within it? |
-| 15 | Follow Author | Will they follow the author? |
+**Key insight:** Likes (0.5x) and retweets (1.0x) barely matter. The algorithm overwhelmingly rewards conversation — a tweet that sparks genuine back-and-forth (75.0x) is worth 150x more than one that gets likes.
 
-**Negative (4):**
-
-| # | Signal | What it predicts |
-|---|--------|-----------------|
-| 16 | Not Interested | Will they mark "not interested"? |
-| 17 | Block | Will they block the author? |
-| 18 | Mute | Will they mute the author? |
-| 19 | Report | Will they report it? |
+The tool maps these to 19 granular display signals (0-10 scale each) for detailed analysis.
 
 ## File structure
 
@@ -149,19 +137,20 @@ x-algo/
 
 ## How Accurate Is This?
 
-The 19 signals, weighted scoring model, and ranking architecture come directly from the [X algorithm open-source release](https://github.com/xai-org/x-algorithm). The specific signal weights, pattern-based heuristics, and media boost values are estimates — X has not disclosed the actual model weights. Scores should be treated as directional guidance, not exact predictions.
+The composite scoring weights come directly from the [published X algorithm source](https://github.com/twitter/the-algorithm) (April 2023 release). The 10 model head weights (0.5 for likes through -369.0 for reports) are the actual production values. Pattern-based heuristics that estimate how well a tweet will trigger each engagement type are approximations — the real model uses 2,176 features including user history, social graph, and real-time engagement data that we can't access from text alone.
 
 ## Limitations
 
 - Text-only analysis — `--image`/`--video` flags indicate media presence but don't analyze the actual media content
-- Signal weights are estimated, not from X's actual model weights
+- Pattern heuristics estimate engagement probabilities from text features; the actual model uses 2,176 features per tweet-user pair
 - Cannot predict personalization (the real algorithm personalizes per user)
 - Does not account for author reputation, follower count, or posting frequency
+- Weights are from April 2023 — X may have adjusted them since
 - Scoring is directional, not a guarantee of reach
 
 ## Based On
 
-- Algorithm source: [xai-org/x-algorithm](https://github.com/xai-org/x-algorithm)
+- Algorithm source + published weights: [twitter/the-algorithm](https://github.com/twitter/the-algorithm)
 - Skill pattern: [rohunvora/x-research-skill](https://github.com/rohunvora/x-research-skill)
 
 ## License

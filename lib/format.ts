@@ -20,8 +20,8 @@ function signalLabel(value: number): string {
 }
 
 function scoreEmoji(score: number): string {
-  if (score >= 80) return "🔥";
-  if (score >= 60) return "✅";
+  if (score >= 85) return "🔥";
+  if (score >= 65) return "✅";
   if (score >= 40) return "⚡";
   if (score >= 20) return "⚠️";
   return "❌";

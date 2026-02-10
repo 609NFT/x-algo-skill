@@ -1,16 +1,18 @@
 # X Algorithm Reference
 
-Distilled from the [xai-org/x-algorithm](https://github.com/xai-org/x-algorithm) open source release.
+Distilled from the [twitter/the-algorithm](https://github.com/twitter/the-algorithm) and [twitter/the-algorithm-ml](https://github.com/twitter/the-algorithm-ml) open source release (April 2023).
 
 ## System Overview
 
-The "For You" feed is powered by **Phoenix**, a Grok-based transformer that predicts engagement probabilities for every tweet-user pair. Tweets are scored, ranked, and filtered through a multi-stage pipeline.
+The "For You" feed uses a multi-stage funnel:
 
-**Two sources feed the pipeline:**
-1. **In-Network (Thunder)** — Posts from accounts you follow
-2. **Out-of-Network (Phoenix Retrieval)** — Posts discovered from a global corpus via a two-tower retrieval model
+1. **Candidate Sourcing** — ~50% in-network (Earlybird search index), ~50% out-of-network (UTEG/TweetMixer/FRS)
+2. **Light Ranker (Earlybird)** — Logistic regression pre-filter
+3. **Heavy Ranker (MaskNet)** — Multi-task deep neural network, predicts engagement probabilities using 2,176 features
+4. **Heuristic Rescoring** — Multiplicative adjustments for diversity, freshness, feedback fatigue
+5. **Filtering** — Age filters, deduplication, visibility rules
 
-Both sources are ranked together by Phoenix.
+The heavy ranker uses a Parallel MaskNet architecture (4 blocks, 1024-dim) with shared backbone and per-task towers (`[256, 128, 1]`).
 
 ## The 19 Engagement Signals
 
@@ -52,31 +54,67 @@ Final Score = SUM(weight_i * P(action_i))
 ```
 
 Where:
-- Each of the 19 signals has a weight (`weight_i`)
-- Positive actions (like, reply, repost, share, etc.) have **positive weights**
-- Negative actions (block, mute, report, not_interested) have **negative weights**
-- Probabilities come from Phoenix transformer predictions via `sigmoid(logits)`
+- Each engagement head has a weight (`weight_i`)
+- Positive actions have **positive weights**
+- Negative actions have **negative weights**
+- Probabilities come from the model's prediction heads via `sigmoid(logits)`
 
-The actual weight values are **not disclosed** in the open source release (excluded for security). The weight parameters are:
+### Published Production Weights (twitter/the-algorithm, April 2023)
 
-```
-FAVORITE_WEIGHT, REPLY_WEIGHT, RETWEET_WEIGHT, PHOTO_EXPAND_WEIGHT,
-CLICK_WEIGHT, PROFILE_CLICK_WEIGHT, VQV_WEIGHT, SHARE_WEIGHT,
-SHARE_VIA_DM_WEIGHT, SHARE_VIA_COPY_LINK_WEIGHT, DWELL_WEIGHT,
-QUOTE_WEIGHT, QUOTED_CLICK_WEIGHT, CONT_DWELL_TIME_WEIGHT,
-FOLLOW_AUTHOR_WEIGHT, NOT_INTERESTED_WEIGHT, BLOCK_AUTHOR_WEIGHT,
-MUTE_AUTHOR_WEIGHT, REPORT_WEIGHT
-```
+The actual model uses 10 engagement prediction heads with these published weights:
 
-Negative scores are normalized:
+| Model Head | Weight | Description |
+|-----------|--------|-------------|
+| `is_favorited` | **0.5** | User likes the tweet |
+| `is_retweeted` | **1.0** | User retweets |
+| `is_replied` | **13.5** | User writes a reply |
+| `is_profile_clicked_and_profile_engaged` | **12.0** | User visits profile AND engages |
+| `is_video_playback_50` | **0.005** | User watches 50%+ of video |
+| `is_replied_reply_engaged_by_author` | **75.0** | User replies AND author engages back (highest positive) |
+| `is_good_clicked_convo_desc_favorited_or_replied` | **11.0** | User clicks into convo and likes/replies |
+| `is_good_clicked_convo_desc_v2` | **10.0** | User clicks into convo and stays 2+ minutes |
+| `is_negative_feedback_v2` | **-74.0** | User clicks "show less", blocks, or mutes |
+| `is_report_tweet_clicked` | **-369.0** | User reports the tweet (heaviest penalty) |
+
+### Negative Score Normalization
+
+From `NaviModelScorer.computeWeightedModelScore`:
 ```
-if score < 0:
-    score = (score + NEGATIVE_WEIGHTS_SUM) / WEIGHTS_SUM * NEGATIVE_SCORES_OFFSET
+if combinedScoreSum < 0:
+    score = (combinedScoreSum + negativeModelWeightsSum) / modelWeightsSum * Epsilon
 else:
-    score = score + NEGATIVE_SCORES_OFFSET
+    score = combinedScoreSum + Epsilon
 ```
+Where `Epsilon = 0.001`. Negative scores are compressed to `[0, 0.001]` range.
+
+### Key Insight
+
+Conversation is everything. Reply_engaged_by_author (75.0x) is 150x more valuable than a like (0.5x). The algorithm overwhelmingly rewards tweets that spark genuine back-and-forth discussion.
 
 ## Post-Scoring Adjustments
+
+### Heuristic Rescoring (Multiplicative)
+
+After the model score, a chain of multipliers is applied:
+
+```
+finalScore = modelScore * product(all_rescorer_factors)
+```
+
+### Out-of-Network Discount
+
+- **Default factor:** `0.75`
+- Applied to ALL tweets from accounts you don't follow
+- In-network tweets get `1.0` (no discount)
+
+**Implication:** In-network content has a 33% advantage. Growing followers matters.
+
+### Reply Discount
+
+- **Default factor:** `0.75`
+- Applied to ALL reply tweets (any tweet with `InReplyToTweetId`)
+
+**Implication:** Original tweets inherently rank higher than replies.
 
 ### Author Diversity Scorer
 
@@ -86,21 +124,34 @@ Prevents feed domination by a single author. Uses exponential decay:
 multiplier(position) = (1 - floor) * decay^position + floor
 ```
 
-- 1st post by an author: multiplier = 1.0
-- 2nd post: multiplier = decay + floor (significantly reduced)
-- 3rd post: multiplier = decay^2 + floor (further reduced)
+**Default parameters:** `decay = 0.5`, `floor = 0.25`
 
-**Implication:** Posting too frequently dilutes your own reach. Space out posts.
+| Author's Nth Tweet | Multiplier |
+|---|---|
+| 1st | 1.0 |
+| 2nd | 0.625 |
+| 3rd | 0.4375 |
+| 4th | 0.34375 |
+| 5th+ | ~0.25 (floor) |
 
-### Out-of-Network Scorer
+**Implication:** Posting too frequently dilutes your own reach. Space posts 2+ hours apart.
 
-Posts from accounts the user does NOT follow receive a discount:
+### Feedback Fatigue
 
-```
-out_of_network_score = score * OON_WEIGHT_FACTOR
-```
+When a user clicks "See Fewer" on an author:
 
-**Implication:** In-network content has an inherent advantage. Growing followers matters. But viral out-of-network content can still break through if engagement signals are strong enough.
+| Days Since Feedback | Multiplier |
+|---|---|
+| 0 | 0.2 |
+| 35 | 0.4 |
+| 70 | 0.6 |
+| 105 | 0.8 |
+| 140+ | 1.0 (fully recovered) |
+
+### Control AI (Show More / Show Less)
+
+- **"Show Less"** reduces score to `0.05` (5% of original)
+- **"Show More"** boosts score by `20.0x`
 
 ## Pre-Scoring Filters (12 Stages)
 

@@ -2,33 +2,48 @@
  * Static tweet analysis engine.
  * Evaluates draft tweets against X algorithm signals without any API calls.
  *
- * The 19 signals and weighted scoring model come from the X algorithm open-source
- * release (xai-org/x-algorithm). The specific signal weights, pattern heuristics,
- * and media boost values are estimates — X has not disclosed the actual weights.
+ * Scoring weights are derived from the published X algorithm source code
+ * (twitter/the-algorithm, April 2023). The actual model uses 10 engagement
+ * prediction heads with these published production weights:
+ *
+ *   is_favorited:                          0.5
+ *   is_retweeted:                          1.0
+ *   is_replied:                           13.5
+ *   is_profile_clicked_and_engaged:       12.0
+ *   is_video_playback_50:                  0.005
+ *   is_replied_reply_engaged_by_author:   75.0   (highest positive weight)
+ *   is_good_clicked_v1 (convo+fav/reply): 11.0
+ *   is_good_clicked_v2 (convo+2min dwell):10.0
+ *   is_negative_feedback_v2:             -74.0
+ *   is_report_tweet_clicked:            -369.0   (heaviest penalty)
+ *
+ * Our 19 display signals map to these heads. Pattern-based heuristics and
+ * media boost values are estimates since we can only analyze text, not
+ * predict personalized engagement probabilities.
  */
 
 // --- Signal Scores ---
 
 export interface SignalScores {
-  favorite: number;       // P(like)
-  reply: number;          // P(reply)
-  repost: number;         // P(repost)
-  photoExpand: number;    // P(photo expand)
-  click: number;          // P(click)
-  profileClick: number;   // P(profile click)
-  videoView: number;      // P(video quality view)
-  share: number;          // P(share)
-  shareDm: number;        // P(share via DM)
-  shareCopyLink: number;  // P(share via copy link)
-  dwell: number;          // P(dwell)
-  dwellTime: number;      // Predicted dwell (relative)
-  quote: number;          // P(quote tweet)
+  favorite: number;       // P(like) — model weight: 0.5
+  reply: number;          // P(reply) — model weight: 13.5
+  repost: number;         // P(repost) — model weight: 1.0
+  photoExpand: number;    // P(photo expand) — not in published weights
+  click: number;          // P(good click into convo) — model weight: 11.0
+  profileClick: number;   // P(profile click + engage) — model weight: 12.0
+  videoView: number;      // P(video 50% playback) — model weight: 0.005
+  share: number;          // P(share) — not in published weights
+  shareDm: number;        // P(share via DM) — not in published weights
+  shareCopyLink: number;  // P(share via copy link) — not in published weights
+  dwell: number;          // P(dwell) — contributes to good_clicked_v2: 10.0
+  dwellTime: number;      // Predicted dwell (relative) — contributes to good_clicked_v2
+  quote: number;          // P(quote tweet) — form of reply engagement
   quotedClick: number;    // P(click on quoted tweet)
-  followAuthor: number;   // P(follow)
-  notInterested: number;  // P(not interested) — negative
-  block: number;          // P(block) — negative
-  mute: number;           // P(mute) — negative
-  report: number;         // P(report) — negative
+  followAuthor: number;   // P(follow) — not in published weights
+  notInterested: number;  // P(not interested) — part of negative_feedback: -74.0
+  block: number;          // P(block) — part of negative_feedback: -74.0
+  mute: number;           // P(mute) — part of negative_feedback: -74.0
+  report: number;         // P(report) — model weight: -369.0
 }
 
 export interface MediaOptions {
@@ -124,6 +139,27 @@ const MEDIA_SUGGESTION_PATTERNS = [
   /\b(built|shipped|launched|designed|created|made)\b/i,
 ];
 
+// NEW: Conversation patterns — drive the highest-weight signal (reply_engaged_by_author: 75.0x)
+const CONVERSATION_PATTERNS = [
+  /\b(what do you think|thoughts\??|agree or disagree|am i wrong|what's your take|tell me|curious|change my mind|prove me wrong|who else|your turn|debate me|weigh in)\b/i,
+  /\b(what would you|how would you|where do you|who do you|which do you)\b/i,
+  /\b(honest question|genuine question|real talk|real question|let me know|sound off)\b/i,
+];
+
+// NEW: Unique value/expertise — drives profile_click_and_engaged (12.0x weight)
+const UNIQUE_VALUE_PATTERNS = [
+  /\b(i built|i shipped|i made|i created|i launched|i discovered|i realized|i learned|my experience|my framework|my approach|my process|my strategy|behind the scenes)\b/i,
+  /\b(after \d+ years?|after \d+ months?|after \d+ weeks?|in \d+ years?)\b/i,
+  /\b(case study|deep dive|breakdown|analysis|research|findings)\b/i,
+];
+
+// NEW: Actionable content — drives share/save behavior
+const ACTIONABLE_PATTERNS = [
+  /\b(here's how|here is how|step \d|tip \d|rule \d|lesson \d)\b/i,
+  /\b(do this|try this|use this|start with|begin by|the key is|the trick is|the secret is|pro tip|quick tip)\b/i,
+  /\b(template|checklist|swipe file|resource list|toolkit)\b/i,
+];
+
 // --- Analysis Functions ---
 
 function analyzeHook(text: string): HookAnalysis {
@@ -189,6 +225,9 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
   const hasBoldClaim = BOLD_CLAIM_PATTERNS.some((p) => p.test(text));
   const hasStory = STORY_PATTERNS.some((p) => p.test(text));
   const hasMediaHint = MEDIA_SUGGESTION_PATTERNS.some((p) => p.test(text));
+  const hasConversation = CONVERSATION_PATTERNS.some((p) => p.test(text));
+  const hasUniqueValue = UNIQUE_VALUE_PATTERNS.some((p) => p.test(text));
+  const hasActionable = ACTIONABLE_PATTERNS.some((p) => p.test(text));
   const hasMentions = /@\w+/.test(text);
   const hasHashtags = /#\w+/.test(text);
   const hasUrls = /https?:\/\//.test(text);
@@ -199,8 +238,8 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
   let repost = 3;
   let photoExpand = 1;
   let click = 3;
-  let profileClick = 3;
-  let videoView = 0; // Cannot detect video from text alone — stays 0 unless media hints present
+  let profileClick = 2;
+  let videoView = 0;
   let share = 3;
   let shareDm = 2;
   let shareCopyLink = 2;
@@ -208,7 +247,7 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
   let dwellTime = 3;
   let quote = 2;
   let quotedClick = 1;
-  let followAuthor = 2;
+  let followAuthor = 1;
   let notInterested = 2;
   let block = 1;
   let mute = 1;
@@ -233,27 +272,32 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
   if (len > 200) {
     dwell += 2;
     dwellTime += 2;
-    click += 1; // "read more" behavior
+    click += 1;
   }
   if (lines >= 3) {
-    dwell += 1; // line breaks create scannability
+    dwell += 1;
     dwellTime += 1;
   }
 
-  // --- Questions drive replies ---
+  // --- Questions drive replies (reply is 13.5x weight — critical signal) ---
   if (hasQuestion) {
     reply += 3;
     quote += 1;
   }
 
-  // --- Bold claims drive engagement ---
+  // --- Bold claims drive conversation ---
   if (hasBoldClaim) {
     reply += 2;
     quote += 2;
     repost += 1;
     favorite += 1;
-    // But also some negative
     notInterested += 1;
+  }
+
+  // --- Conversation patterns — drives reply_engaged_by_author (75.0x) ---
+  if (hasConversation) {
+    reply += 2;
+    quote += 1;
   }
 
   // --- Data drives credibility ---
@@ -265,12 +309,27 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
     share += 1;
   }
 
-  // --- Stories drive dwell ---
+  // --- Stories drive dwell and profile engagement ---
   if (hasStory) {
     dwell += 2;
     dwellTime += 2;
     profileClick += 2;
-    followAuthor += 1;
+    followAuthor += 2;
+  }
+
+  // --- Unique value / expertise — drives profile_click_and_engaged (12.0x) ---
+  if (hasUniqueValue) {
+    profileClick += 3;
+    followAuthor += 2;
+    shareCopyLink += 1;
+  }
+
+  // --- Actionable content — drives share/save behavior ---
+  if (hasActionable) {
+    share += 2;
+    shareDm += 2;
+    shareCopyLink += 2;
+    favorite += 1;
   }
 
   // --- Shareworthy content ---
@@ -299,7 +358,7 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
     videoView += 7;
     dwell += 2;
     dwellTime += 2;
-    photoExpand += 2; // video thumbnails
+    photoExpand += 2;
     share += 1;
     favorite += 1;
   }
@@ -319,7 +378,6 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
     notInterested += 3;
     mute += 2;
     block += 1;
-    // Reduce positive signals
     favorite = Math.max(favorite - 2, 1);
     repost = Math.max(repost - 2, 1);
   }
@@ -333,7 +391,7 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
   }
 
   if (isControversial) {
-    reply += 2; // controversy drives replies
+    reply += 2;
     notInterested += 2;
     block += 1;
     mute += 1;
@@ -384,39 +442,71 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
 }
 
 function computeCompositeScore(signals: SignalScores): number {
-  // Weighted composite — mirrors the algorithm's weighted scorer concept.
-  // Positive signals contribute positively, negative signals subtract.
-  // Weights are heuristic estimates since actual weights are not disclosed.
+  // Weights derived from the published X algorithm (twitter/the-algorithm, April 2023).
+  //
+  // The actual model predicts 10 engagement probabilities and scores each tweet as:
+  //   Score = SUM(weight_i * P(engagement_i))
+  //
+  // Our 19 display signals map to these engagement heads:
+  //
+  //   Model Head                             Weight   → Our Signal(s)
+  //   ─────────────────────────────────────────────────────────────────
+  //   is_favorited                            0.5     → favorite
+  //   is_retweeted                            1.0     → repost
+  //   is_replied                             13.5     → reply
+  //   is_profile_clicked_and_engaged         12.0     → profileClick
+  //   is_video_playback_50                    0.005   → videoView
+  //   is_replied_reply_engaged_by_author     75.0     → derived from reply + quote
+  //   is_good_clicked_v1 (convo+fav/reply)   11.0     → click
+  //   is_good_clicked_v2 (convo+2min dwell)  10.0     → max(dwell, dwellTime)
+  //   is_negative_feedback_v2               -74.0     → max(notInterested, block, mute)
+  //   is_report_tweet_clicked              -369.0     → report
+  //
+  // Signals not in published weights (share, shareDm, shareCopyLink, photoExpand,
+  // quote, quotedClick, followAuthor) are given conservative estimates.
+
+  // Conversation potential: the single most impactful factor (75.0x weight).
+  // Estimates P(someone replies AND the author engages with that reply).
+  // Higher reply probability → more replies → more chances for conversation.
+  const conversationPotential = Math.min(10, signals.reply * 0.6 + signals.quote * 0.2);
+
   const positiveScore =
-    signals.favorite * 12 +
-    signals.reply * 10 +
-    signals.repost * 12 +
-    signals.photoExpand * 3 +
-    signals.click * 4 +
-    signals.profileClick * 5 +
-    signals.videoView * 5 +
-    signals.share * 10 +
-    signals.shareDm * 12 +
-    signals.shareCopyLink * 10 +
-    signals.dwell * 6 +
-    signals.dwellTime * 4 +
-    signals.quote * 8 +
-    signals.quotedClick * 3 +
-    signals.followAuthor * 15;
+    signals.favorite * 0.5 +            // is_favorited
+    signals.repost * 1.0 +              // is_retweeted
+    signals.reply * 13.5 +              // is_replied
+    signals.profileClick * 12.0 +       // is_profile_clicked_and_engaged
+    signals.videoView * 0.005 +         // is_video_playback_50
+    conversationPotential * 75.0 +      // is_replied_reply_engaged_by_author
+    signals.click * 11.0 +              // is_good_clicked_v1
+    Math.max(signals.dwell, signals.dwellTime) * 10.0 + // is_good_clicked_v2
+    // Not in published weights — conservative estimates
+    signals.quote * 6.75 +              // quote as engagement (half reply weight)
+    signals.share * 1.5 +
+    signals.shareDm * 1.5 +
+    signals.shareCopyLink * 1.5 +
+    signals.photoExpand * 0.5 +
+    signals.quotedClick * 1.0 +
+    signals.followAuthor * 4.0;
 
+  // Negative feedback: the actual model combines block/mute/notInterested into one
+  // prediction head (is_negative_feedback_v2) with weight -74.0.
+  // Report is a separate head with the heaviest penalty at -369.0.
+  const negativeFeedback = Math.max(signals.notInterested, signals.block, signals.mute);
   const negativeScore =
-    signals.notInterested * 40 +
-    signals.block * 60 +
-    signals.mute * 50 +
-    signals.report * 70;
+    negativeFeedback * 74.0 +           // is_negative_feedback_v2
+    signals.report * 369.0;             // is_report_tweet_clicked
 
-  // Max possible positive ~1160, max negative ~2200
-  // Normalize to 0-100 scale
   const raw = positiveScore - negativeScore;
-  const maxPositive = 10 * (12 + 10 + 12 + 3 + 4 + 5 + 5 + 10 + 12 + 10 + 6 + 4 + 8 + 3 + 15); // 1190
-  const normalized = ((raw + 500) / (maxPositive + 500)) * 100;
 
-  return Math.max(0, Math.min(100, Math.round(normalized)));
+  // Normalize to 0-100 using sqrt scaling.
+  // maxRaw is calibrated to the practical ceiling of text+media analysis (~830 raw),
+  // so a fully optimized tweet with image+video scores ~96 and 100 represents
+  // the theoretical max (all 19 signals at 10/10 simultaneously).
+  //   ~45 = weak, ~57 = decent, ~70 = good, ~87 = great, ~95+ = exceptional
+  if (raw <= 0) return 0;
+  const maxRaw = 900;
+  const score = Math.round(Math.sqrt(Math.min(raw, maxRaw) / maxRaw) * 100);
+  return Math.min(100, score);
 }
 
 function generateSuggestions(text: string, signals: SignalScores, hook: HookAnalysis, format: string, media: MediaOptions = {}): string[] {
@@ -429,32 +519,37 @@ function generateSuggestions(text: string, signals: SignalScores, hook: HookAnal
     suggestions.push("Strengthen your hook — make the first line shorter and punchier");
   }
 
-  // Dwell time
-  if (signals.dwell < 5 && text.length < 100) {
-    suggestions.push("Add more substance — longer tweets with real insight increase dwell time signals");
+  // Reply / conversation — by far the highest-impact signal (13.5x + 75.0x conversation)
+  if (signals.reply < 6) {
+    suggestions.push("Add a question or invite opinions — replies are the strongest positive signal (13.5x weight) and drive conversation engagement (75.0x weight)");
+  } else if (signals.reply < 8 && !CONVERSATION_PATTERNS.some((p) => p.test(text))) {
+    suggestions.push("Add a conversation starter (\"what do you think?\", \"agree or disagree?\") — reply_engaged_by_author is the single highest-weight signal at 75.0x");
   }
 
-  // Line breaks
+  // Profile click — second highest weight (12.0x)
+  if (signals.profileClick < 4 && !UNIQUE_VALUE_PATTERNS.some((p) => p.test(text))) {
+    suggestions.push("Show unique expertise or personal experience — profile_click_and_engaged has 12.0x weight in the algorithm");
+  }
+
+  // Click / dwell — high weights (11.0x and 10.0x)
+  if (signals.dwell < 5 && text.length < 100) {
+    suggestions.push("Add more substance — longer tweets increase dwell signals (10.0x weight in the algorithm)");
+  }
   if (text.length > 100 && !text.includes("\n")) {
     suggestions.push("Break into multiple lines — improves scannability and dwell time");
   }
 
-  // Reply triggers
-  if (signals.reply < 5) {
-    suggestions.push("Add a question or invite opinions to drive replies (a strong algorithm signal)");
-  }
-
   // Shareability
   if (signals.share < 5 && signals.shareDm < 4) {
-    suggestions.push("Make it more shareable — tips, frameworks, surprising data, or \"save this\" content drive DM shares and copy-link shares");
+    suggestions.push("Make it more shareable — tips, frameworks, or \"save this\" content drive sharing behavior");
   }
 
   // Media
   if (!media.image && !media.video) {
     if (signals.photoExpand < 3 && MEDIA_SUGGESTION_PATTERNS.some((p) => p.test(text))) {
-      suggestions.push("Attach an image or screenshot — your content references something visual, and photo_expand is a ranking signal");
+      suggestions.push("Attach an image or screenshot — your content references something visual");
     } else if (signals.photoExpand < 2) {
-      suggestions.push("Consider adding an image — photo_expand and video_quality_view are both algorithm signals");
+      suggestions.push("Consider adding an image — visual content increases dwell and engagement");
     }
   }
 
@@ -466,7 +561,7 @@ function generateSuggestions(text: string, signals: SignalScores, hook: HookAnal
   // Excessive hashtags
   const hashtagCount = (text.match(/#\w+/g) || []).length;
   if (hashtagCount > 3) {
-    suggestions.push(`Reduce hashtags (${hashtagCount} found) — more than 2-3 increases not_interested and mute signals`);
+    suggestions.push(`Reduce hashtags (${hashtagCount} found) — more than 2-3 increases negative feedback signals`);
   }
 
   return suggestions;
@@ -476,11 +571,11 @@ function generateWarnings(text: string, signals: SignalScores): string[] {
   const warnings: string[] = [];
 
   if (ENGAGEMENT_BAIT_PATTERNS.some((p) => p.test(text))) {
-    warnings.push("Engagement bait detected — \"like if\"/\"retweet if\" patterns increase not_interested and mute signals");
+    warnings.push("Engagement bait detected — these patterns heavily trigger negative_feedback (-74.0x penalty)");
   }
 
   if (SPAM_PATTERNS.some((p) => p.test(text))) {
-    warnings.push("Spam pattern detected — aggressive CTAs increase block and report signals");
+    warnings.push("Spam pattern detected — risks report signal (-369.0x penalty, the heaviest in the algorithm)");
   }
 
   if (signals.block >= 3) {
@@ -488,12 +583,12 @@ function generateWarnings(text: string, signals: SignalScores): string[] {
   }
 
   if (signals.notInterested >= 5) {
-    warnings.push("High not_interested risk — the algorithm will down-rank this heavily");
+    warnings.push("High negative_feedback risk — the algorithm penalizes this at -74.0x weight");
   }
 
   const capsRatio = (text.match(/[A-Z]/g) || []).length / Math.max(text.length, 1);
   if (capsRatio > 0.5 && text.length > 20) {
-    warnings.push("Excessive caps detected — reads as shouting, increases mute/not_interested signals");
+    warnings.push("Excessive caps detected — reads as shouting, increases negative feedback signals");
   }
 
   if (text.length > 280) {
@@ -544,57 +639,57 @@ export interface FormatTemplate {
 export const FORMATS: FormatTemplate[] = [
   {
     name: "Thread Starter",
-    description: "Opens a thread — drives click, dwell, and follow signals",
-    signals: ["click", "dwell", "dwellTime", "followAuthor", "repost"],
+    description: "Opens a thread — drives click (11.0x), dwell (10.0x), and conversation (75.0x)",
+    signals: ["click", "dwell", "dwellTime", "reply", "followAuthor"],
     template: "[Bold hook or surprising claim]\n\n[Brief context — why this matters]\n\n🧵 Here's what I found:",
     example: "Most developers don't know the X algorithm is open source.\n\nI spent 8 hours reading every line. Here's how it actually ranks your tweets.\n\n🧵",
   },
   {
     name: "Hot Take",
-    description: "Polarizing opinion — drives replies, quotes, and engagement",
-    signals: ["reply", "quote", "favorite", "repost"],
-    template: "[Contrarian statement about common belief]\n\n[1-2 sentences of reasoning]\n\n[Optional: invitation to disagree]",
-    example: "Unpopular opinion: You don't need a content strategy.\n\nJust share what you're actually learning and building. Authenticity compounds faster than any posting schedule.",
+    description: "Polarizing opinion — drives replies (13.5x) and conversation (75.0x)",
+    signals: ["reply", "quote", "favorite", "profileClick"],
+    template: "[Contrarian statement about common belief]\n\n[1-2 sentences of reasoning]\n\n[Invitation to discuss — \"agree or disagree?\"]",
+    example: "Unpopular opinion: You don't need a content strategy.\n\nJust share what you're actually learning and building. Authenticity compounds faster than any posting schedule.\n\nAgree or disagree?",
   },
   {
     name: "Data Drop",
-    description: "Specific numbers/stats — drives reposts, saves, and shares",
+    description: "Specific numbers/stats — drives reposts, saves, and credibility",
     signals: ["repost", "shareCopyLink", "shareDm", "favorite"],
     template: "[Specific metric or result]\n\n[Context for why this matters]\n\n[Insight or takeaway]",
     example: "Our open source project went from 0 to 10K GitHub stars in 3 weeks.\n\nWe didn't mass DM anyone. We didn't buy ads.\n\nWe posted one demo video that solved a real problem. That's it.",
   },
   {
     name: "Story / Build Log",
-    description: "Personal narrative — drives dwell time, profile clicks, and follows",
-    signals: ["dwell", "dwellTime", "profileClick", "followAuthor"],
-    template: "[What happened — start in the middle of the action]\n\n[The challenge or turning point]\n\n[What you learned or the result]",
-    example: "I almost quit my startup last Tuesday.\n\nOur biggest client called to cancel. Revenue dropped 40% in one email.\n\nThen I shipped the feature I'd been procrastinating on for months. That client came back — and brought three more.",
+    description: "Personal narrative — drives profile engagement (12.0x) and dwell (10.0x)",
+    signals: ["dwell", "dwellTime", "profileClick", "followAuthor", "reply"],
+    template: "[What happened — start in the middle of the action]\n\n[The challenge or turning point]\n\n[What you learned — invite discussion]",
+    example: "I almost quit my startup last Tuesday.\n\nOur biggest client called to cancel. Revenue dropped 40% in one email.\n\nThen I shipped the feature I'd been procrastinating on for months. That client came back — and brought three more.\n\nWhat's your \"almost quit\" moment?",
   },
   {
     name: "Tactical Listicle",
-    description: "Actionable tips — drives saves, shares, and reposts",
-    signals: ["shareCopyLink", "shareDm", "repost", "favorite"],
+    description: "Actionable tips — drives saves, shares, and conversation",
+    signals: ["shareCopyLink", "shareDm", "reply", "favorite"],
     template: "[N] [things/tips/lessons] about [topic]:\n\n1. [Tip]\n2. [Tip]\n3. [Tip]\n...\n\n[Which one resonates? / What would you add?]",
-    example: "7 things I learned reading the X algorithm source code:\n\n1. Likes are not the strongest signal — shares are\n2. DM shares are weighted separately (and heavily)\n3. Posting too often penalizes you (author diversity scorer)\n4. Videos need to be long enough to count\n5. The algorithm is fully personalized per user\n6. Original posts beat retweets\n7. Dwell time = how long someone pauses to read\n\nWhich one surprised you?",
+    example: "7 things I learned reading the X algorithm source code:\n\n1. Replies are weighted 27x more than likes\n2. Conversation engagement is the #1 ranking factor\n3. Posting too often penalizes you (author diversity scorer)\n4. Profile clicks + engagement is 24x more valuable than likes\n5. Video watch time barely matters (0.005x weight)\n6. Negative feedback penalty is brutal (-74x)\n7. Getting reported is algorithmic death (-369x)\n\nWhich one surprised you?",
   },
   {
     name: "Question / Poll",
-    description: "Direct question — drives replies and conversation",
+    description: "Direct question — drives replies (13.5x) and conversation (75.0x)",
     signals: ["reply", "quote", "click", "dwell"],
     template: "[Thought-provoking question about something your audience cares about]\n\n[Optional: your take or constraints]\n\n[Optional: A or B?]",
     example: "What's the most underrated skill in tech right now?\n\nNot coding. Not AI prompting.\n\nSomething nobody talks about but everyone who's successful seems to have.",
   },
   {
     name: "Contrarian Reframe",
-    description: "Flips conventional wisdom — drives quotes, replies, and profile clicks",
-    signals: ["quote", "reply", "profileClick", "followAuthor"],
-    template: "Everyone says [common belief].\n\nBut [contrarian observation with evidence].\n\n[Reframed conclusion]",
-    example: "Everyone says \"post consistently.\"\n\nBut the accounts growing fastest post 3x/week with substance, not 3x/day with filler.\n\nThe algorithm rewards engagement rate, not volume. One great tweet > ten mediocre ones.",
+    description: "Flips conventional wisdom — drives conversation (75.0x) and profile clicks (12.0x)",
+    signals: ["reply", "quote", "profileClick", "followAuthor"],
+    template: "Everyone says [common belief].\n\nBut [contrarian observation with evidence].\n\n[Reframed conclusion]\n\n[What do you think?]",
+    example: "Everyone says \"post consistently.\"\n\nBut the accounts growing fastest post 3x/week with substance, not 3x/day with filler.\n\nThe algorithm rewards engagement rate, not volume. One great tweet > ten mediocre ones.\n\nWhat's your experience?",
   },
   {
     name: "Before/After",
-    description: "Transformation narrative — drives media engagement and saves",
-    signals: ["photoExpand", "shareCopyLink", "favorite", "repost"],
+    description: "Transformation narrative — drives dwell (10.0x) and profile engagement (12.0x)",
+    signals: ["dwell", "profileClick", "shareCopyLink", "favorite"],
     template: "[Time period] ago: [before state]\n\nToday: [after state]\n\n[What changed / what I did differently]\n\n[Attach before/after image]",
     example: "6 months ago: 200 followers, tweets getting 3 likes\n\nToday: 15K followers, posts averaging 500+ likes\n\nThe only thing I changed: I stopped tweeting about what I think and started tweeting about what I've done.",
   },
