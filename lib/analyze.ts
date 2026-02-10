@@ -1,6 +1,10 @@
 /**
  * Static tweet analysis engine.
  * Evaluates draft tweets against X algorithm signals without any API calls.
+ *
+ * The 19 signals and weighted scoring model come from the X algorithm open-source
+ * release (xai-org/x-algorithm). The specific signal weights, pattern heuristics,
+ * and media boost values are estimates — X has not disclosed the actual weights.
  */
 
 // --- Signal Scores ---

@@ -144,6 +144,10 @@ The `SKILL.md` provides:
 - Anti-patterns to avoid
 - Format templates with examples
 
+## How Accurate Is This?
+
+The 19 signals, weighted scoring model, and ranking architecture come directly from the [X algorithm open-source release](https://github.com/xai-org/x-algorithm). The specific signal weights, pattern-based heuristics, and media boost values are estimates — X has not disclosed the actual model weights. Scores should be treated as directional guidance, not exact predictions.
+
 ## Based On
 
 - Algorithm source: [xai-org/x-algorithm](https://github.com/xai-org/x-algorithm)
