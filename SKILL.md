@@ -65,7 +65,23 @@ bun run x-algo.ts reference [topic]
 
 Quick lookup on algorithm topics: `signals`, `scoring`, `filters`, `diversity`, `retrieval`, etc.
 
-All commands support `--json` for structured output.
+### Media Flags
+
+All analysis commands (`analyze`, `score`, `signals`) support media flags:
+
+```bash
+bun run x-algo.ts analyze "<tweet text>" --image
+bun run x-algo.ts analyze "<tweet text>" --video
+bun run x-algo.ts analyze "<tweet text>" --image --video
+```
+
+Use `--image` when the tweet will include an attached image (screenshot, chart, meme, etc.). Boosts photo_expand, dwell, click, and favorite signals.
+
+Use `--video` when the tweet will include an attached video (demo, walkthrough, clip, etc.). Unlocks the video_quality_view signal (otherwise stuck at 0) and boosts dwell, share, and favorite signals.
+
+When crafting tweets, always consider whether media should be part of the post — then pass the appropriate flag to get an accurate score.
+
+All commands also support `--json` for structured output.
 
 ## How the X Algorithm Works (Summary)
 
@@ -186,6 +202,8 @@ Run the draft through the CLI:
 
 ```bash
 bun run x-algo.ts analyze "your draft tweet"
+bun run x-algo.ts analyze "your draft tweet" --image   # if attaching an image
+bun run x-algo.ts analyze "your draft tweet" --video   # if attaching a video
 ```
 
 Review the score, signal breakdown, and suggestions. Iterate on the draft. Target:
@@ -196,7 +214,7 @@ Review the score, signal breakdown, and suggestions. Iterate on the draft. Targe
 Compare multiple versions:
 ```bash
 bun run x-algo.ts score "version A"
-bun run x-algo.ts score "version B"
+bun run x-algo.ts score "version B" --image
 ```
 
 ### 7. Final Checklist
@@ -208,7 +226,7 @@ Before posting, verify:
 - [ ] No engagement bait patterns
 - [ ] No excessive hashtags (max 2-3)
 - [ ] No spam-like CTAs
-- [ ] Consider adding media (image, video, screenshot)
+- [ ] Consider adding media (image, video, screenshot) — use `--image` or `--video` flag when scoring
 
 ## Anti-Patterns to Avoid
 

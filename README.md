@@ -62,6 +62,18 @@ bun run x-algo.ts reference signals
 bun run x-algo.ts reference filters
 ```
 
+### Media flags
+
+If your tweet will include an image or video, pass the flag for a more accurate score:
+
+```bash
+bun run x-algo.ts analyze "Check out what I built" --image
+bun run x-algo.ts analyze "Watch this demo" --video
+bun run x-algo.ts score "Before and after" --image --video
+```
+
+`--image` boosts photo_expand, dwell, click, and favorite signals. `--video` unlocks the video_quality_view signal (otherwise stuck at 0) and boosts dwell, share, and favorite.
+
 All commands support `--json` for structured output.
 
 ## The 19 Algorithm Signals
@@ -99,10 +111,34 @@ The X algorithm predicts these engagement probabilities for every tweet. The fin
 
 ## For AI Agents
 
-This skill is designed to be used by AI agents (Claude Code, OpenClaw, etc.) via the `SKILL.md` manifest. Drop it into your skills directory and the agent will automatically discover it.
+This skill is designed to be used by AI agents via the `SKILL.md` manifest. Clone it into your skills directory and the agent will automatically discover it.
 
-The `SKILL.md` contains:
-- Complete CLI reference
+### [Claude Code](https://claude.com/product/claude-code)
+
+Clone into your Claude Code skills directory:
+
+```bash
+cd ~/.claude/skills
+git clone https://github.com/609NFT/x-algo-skill.git
+```
+
+Claude Code reads the `SKILL.md` manifest and can run all CLI commands — including `--image` and `--video` flags — to analyze and iterate on tweets within your conversation.
+
+### [OpenClaw](https://openclaw.ai/)
+
+Clone into your OpenClaw skills directory:
+
+```bash
+cd ~/openclaw/skills
+git clone https://github.com/609NFT/x-algo-skill.git
+```
+
+OpenClaw discovers the skill automatically and can use it across any connected chat interface (Telegram, Discord, Slack, etc.) to optimize tweets on request.
+
+### What the agent gets
+
+The `SKILL.md` provides:
+- Complete CLI reference with all flags
 - Step-by-step viral tweet methodology
 - Signal-by-signal optimization guidance
 - Anti-patterns to avoid

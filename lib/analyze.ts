@@ -27,6 +27,11 @@ export interface SignalScores {
   report: number;         // P(report) — negative
 }
 
+export interface MediaOptions {
+  image?: boolean;
+  video?: boolean;
+}
+
 export interface Analysis {
   text: string;
   charCount: number;
@@ -35,6 +40,7 @@ export interface Analysis {
   signals: SignalScores;
   format: string;           // detected format
   hook: HookAnalysis;
+  media: MediaOptions;
   suggestions: string[];
   warnings: string[];
 }
@@ -166,7 +172,7 @@ function detectFormat(text: string): string {
   return "standard";
 }
 
-function computeSignals(text: string, hook: HookAnalysis): SignalScores {
+function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = {}): SignalScores {
   const len = text.length;
   const words = text.split(/\s+/).length;
   const lines = text.split("\n").length;
@@ -276,6 +282,22 @@ function computeSignals(text: string, hook: HookAnalysis): SignalScores {
   if (hasMediaHint) {
     photoExpand += 2;
     click += 1;
+  }
+
+  // --- Attached media (--image / --video flags) ---
+  if (media.image) {
+    photoExpand += 5;
+    dwell += 1;
+    click += 1;
+    favorite += 1;
+  }
+  if (media.video) {
+    videoView += 7;
+    dwell += 2;
+    dwellTime += 2;
+    photoExpand += 2; // video thumbnails
+    share += 1;
+    favorite += 1;
   }
 
   // --- URLs ---
@@ -393,7 +415,7 @@ function computeCompositeScore(signals: SignalScores): number {
   return Math.max(0, Math.min(100, Math.round(normalized)));
 }
 
-function generateSuggestions(text: string, signals: SignalScores, hook: HookAnalysis, format: string): string[] {
+function generateSuggestions(text: string, signals: SignalScores, hook: HookAnalysis, format: string, media: MediaOptions = {}): string[] {
   const suggestions: string[] = [];
 
   // Hook
@@ -424,10 +446,12 @@ function generateSuggestions(text: string, signals: SignalScores, hook: HookAnal
   }
 
   // Media
-  if (signals.photoExpand < 3 && MEDIA_SUGGESTION_PATTERNS.some((p) => p.test(text))) {
-    suggestions.push("Attach an image or screenshot — your content references something visual, and photo_expand is a ranking signal");
-  } else if (signals.photoExpand < 2) {
-    suggestions.push("Consider adding an image — photo_expand and video_quality_view are both algorithm signals");
+  if (!media.image && !media.video) {
+    if (signals.photoExpand < 3 && MEDIA_SUGGESTION_PATTERNS.some((p) => p.test(text))) {
+      suggestions.push("Attach an image or screenshot — your content references something visual, and photo_expand is a ranking signal");
+    } else if (signals.photoExpand < 2) {
+      suggestions.push("Consider adding an image — photo_expand and video_quality_view are both algorithm signals");
+    }
   }
 
   // Data
@@ -477,16 +501,16 @@ function generateWarnings(text: string, signals: SignalScores): string[] {
 
 // --- Main Export ---
 
-export function analyze(text: string): Analysis {
+export function analyze(text: string, media: MediaOptions = {}): Analysis {
   if (!text.trim()) {
     throw new Error("Cannot analyze empty tweet");
   }
 
   const hook = analyzeHook(text);
   const format = detectFormat(text);
-  const signals = computeSignals(text, hook);
+  const signals = computeSignals(text, hook, media);
   const score = computeCompositeScore(signals);
-  const suggestions = generateSuggestions(text, signals, hook, format);
+  const suggestions = generateSuggestions(text, signals, hook, format, media);
   const warnings = generateWarnings(text, signals);
 
   return {
@@ -497,6 +521,7 @@ export function analyze(text: string): Analysis {
     signals,
     format,
     hook,
+    media,
     suggestions,
     warnings,
   };

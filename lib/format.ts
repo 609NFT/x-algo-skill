@@ -29,9 +29,16 @@ function scoreEmoji(score: number): string {
 
 // --- Telegram-style (compact, monospace-friendly) ---
 
+function mediaLabel(a: Analysis): string {
+  if (a.media.image && a.media.video) return " | 📷 image + 🎬 video";
+  if (a.media.image) return " | 📷 image";
+  if (a.media.video) return " | 🎬 video";
+  return "";
+}
+
 export function formatAnalysisTelegram(a: Analysis): string {
   const emoji = scoreEmoji(a.score);
-  let out = `${emoji} Score: ${a.score}/100 | ${a.charCount} chars | ${a.wordCount} words\n`;
+  let out = `${emoji} Score: ${a.score}/100 | ${a.charCount} chars | ${a.wordCount} words${mediaLabel(a)}\n`;
   out += `Format: ${a.format} | Hook: ${a.hook.type} (${a.hook.strength}/10)\n`;
   out += `\n`;
 
@@ -99,7 +106,7 @@ export function formatAnalysisTelegram(a: Analysis): string {
 
 export function formatScoreTelegram(a: Analysis): string {
   const emoji = scoreEmoji(a.score);
-  return `${emoji} ${a.score}/100 | ${a.format} | hook: ${a.hook.type} (${a.hook.strength}/10) | ${a.charCount} chars`;
+  return `${emoji} ${a.score}/100 | ${a.format} | hook: ${a.hook.type} (${a.hook.strength}/10) | ${a.charCount} chars${mediaLabel(a)}`;
 }
 
 export function formatSignalsTelegram(a: Analysis): string {

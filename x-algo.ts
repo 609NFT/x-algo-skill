@@ -13,7 +13,7 @@
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { analyze, FORMATS } from "./lib/analyze";
+import { analyze, FORMATS, type MediaOptions } from "./lib/analyze";
 import * as fmt from "./lib/format";
 
 const SKILL_DIR = typeof import.meta.dir === "string"
@@ -37,16 +37,24 @@ function getFlag(name: string): boolean {
 
 // --- Commands ---
 
+function getMediaFlags(): MediaOptions {
+  const media: MediaOptions = {};
+  if (getFlag("image")) media.image = true;
+  if (getFlag("video")) media.video = true;
+  return media;
+}
+
 function cmdAnalyze() {
   const asJson = getFlag("json");
+  const media = getMediaFlags();
   const text = args.slice(1).join(" ");
 
   if (!text) {
-    console.error("Usage: x-algo.ts analyze <tweet text>");
+    console.error("Usage: x-algo.ts analyze <tweet text> [--image] [--video]");
     process.exit(1);
   }
 
-  const result = analyze(text);
+  const result = analyze(text, media);
 
   if (asJson) {
     console.log(fmt.formatAnalysisJson(result));
@@ -56,27 +64,29 @@ function cmdAnalyze() {
 }
 
 function cmdScore() {
+  const media = getMediaFlags();
   const text = args.slice(1).join(" ");
 
   if (!text) {
-    console.error("Usage: x-algo.ts score <tweet text>");
+    console.error("Usage: x-algo.ts score <tweet text> [--image] [--video]");
     process.exit(1);
   }
 
-  const result = analyze(text);
+  const result = analyze(text, media);
   console.log(fmt.formatScoreTelegram(result));
 }
 
 function cmdSignals() {
   const asJson = getFlag("json");
+  const media = getMediaFlags();
   const text = args.slice(1).join(" ");
 
   if (!text) {
-    console.error("Usage: x-algo.ts signals <tweet text>");
+    console.error("Usage: x-algo.ts signals <tweet text> [--image] [--video]");
     process.exit(1);
   }
 
-  const result = analyze(text);
+  const result = analyze(text, media);
 
   if (asJson) {
     console.log(JSON.stringify(result.signals, null, 2));
@@ -140,10 +150,14 @@ Commands:
   reference [topic]           X algorithm reference (topics: signals, scoring, filters, etc.)
 
 Options:
+  --image                     Indicate an image will be attached (boosts photo_expand, dwell, click)
+  --video                     Indicate a video will be attached (boosts video_view, dwell, share)
   --json                      JSON output (works with analyze, signals, formats)
 
 Examples:
   bun run x-algo.ts analyze "Unpopular opinion: most content strategies are just procrastination"
+  bun run x-algo.ts analyze "Check out this demo" --image
+  bun run x-algo.ts analyze "Watch how this works" --video
   bun run x-algo.ts score "7 things I learned reading the X algorithm source code:"
   bun run x-algo.ts signals "What's the most underrated skill in tech?"
   bun run x-algo.ts formats
