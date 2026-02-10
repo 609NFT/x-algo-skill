@@ -13,7 +13,7 @@ description: >
 
 # X Algorithm Tweet Optimization
 
-Analyze and optimize tweets based on the open-source X ranking algorithm ([twitter/the-algorithm](https://github.com/twitter/the-algorithm)). This skill encodes how the "For You" feed actually works — the 19 engagement signals, weighted scoring, and ranking factors — into actionable guidance for crafting tweets that perform.
+Analyze and optimize tweets based on the open-source X ranking algorithm ([xai-org/x-algorithm](https://github.com/xai-org/x-algorithm)). This skill encodes how the "For You" feed actually works — the 19 engagement signals, weighted scoring, and ranking factors — into actionable guidance for crafting tweets that perform.
 
 For full algorithm details: read `references/x-algorithm.md`.
 

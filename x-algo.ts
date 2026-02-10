@@ -195,7 +195,7 @@ Examples:
   bun run x-algo.ts formats
   bun run x-algo.ts reference scoring
 
-Based on: https://github.com/twitter/the-algorithm`);
+Based on: https://github.com/xai-org/x-algorithm`);
 }
 
 // --- Main ---
