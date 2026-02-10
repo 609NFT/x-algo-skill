@@ -1,5 +1,7 @@
 # X Algorithm Reference
 
+> **Parent skill:** x-algo | **Purpose:** Deep reference for the X "For You" ranking algorithm — signals, weights, scoring formula, filters, and ranking multipliers. Consult this when you need algorithm specifics beyond what SKILL.md summarizes.
+
 Distilled from the [twitter/the-algorithm](https://github.com/twitter/the-algorithm) and [twitter/the-algorithm-ml](https://github.com/twitter/the-algorithm-ml) open source release (April 2023).
 
 ## System Overview
