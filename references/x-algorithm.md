@@ -176,29 +176,6 @@ Before scoring, tweets pass through these filters (any can eliminate a tweet):
 - Content policy violations get filtered (VFFilter)
 - Reposted content deduplicates — original posts have an advantage
 
-## Phoenix Transformer Architecture
-
-- **Model:** Grok-based transformer (ported from xAI's Grok-1)
-- **Normalization:** RMSNorm (not LayerNorm)
-- **Position encoding:** Rotary Position Embeddings (RoPE)
-- **Attention:** Grouped Query Attention (GQA) with logit capping at 30.0
-- **FFN:** SwiGLU (gelu(W1*x) * Wv(x))
-- **Key innovation:** Candidate isolation mask — each candidate tweet attends to user context and engagement history but NOT to other candidate tweets. This makes scores independent and cacheable.
-
-### Input Representation
-
-The model processes:
-1. **User embedding** — Hash-based, projected to model dimension
-2. **Engagement history** — Recent posts user engaged with, each encoded as: post hash + author hash + action embedding (multi-hot: which actions the user took) + product surface embedding
-3. **Candidate tweets** — Each encoded as: post hash + author hash + product surface embedding
-
-### Retrieval Stage (Two-Tower)
-
-Before ranking, a retrieval model narrows millions of candidates to thousands:
-- **User Tower:** Transformer that encodes user + history → normalized user embedding
-- **Candidate Tower:** 2-layer MLP that encodes post + author → normalized candidate embedding
-- **Retrieval:** Dot product similarity, top-K via approximate nearest neighbor search
-
 ## Key Takeaways for Viral Tweets
 
 1. **Maximize positive engagement signals** — Especially likes, reposts, replies, shares (via DM and copy-link), quote tweets, and follows
