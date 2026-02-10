@@ -30,15 +30,18 @@ function scoreEmoji(score: number): string {
 // --- Telegram-style (compact, monospace-friendly) ---
 
 function mediaLabel(a: Analysis): string {
-  if (a.media.image && a.media.video) return " | 📷 image + 🎬 video";
-  if (a.media.image) return " | 📷 image";
-  if (a.media.video) return " | 🎬 video";
-  return "";
+  const parts: string[] = [];
+  if (a.media.image && a.media.video) parts.push("📷 image + 🎬 video");
+  else if (a.media.image) parts.push("📷 image");
+  else if (a.media.video) parts.push("🎬 video");
+  if (a.media.reply) parts.push("↩️ reply (0.75x)");
+  return parts.length > 0 ? " | " + parts.join(" | ") : "";
 }
 
 export function formatAnalysisTelegram(a: Analysis): string {
   const emoji = scoreEmoji(a.score);
-  let out = `${emoji} Score: ${a.score}/100 | ${a.charCount} chars | ${a.wordCount} words${mediaLabel(a)}\n`;
+  const replyNote = a.undiscountedScore !== undefined ? ` (raw: ${a.undiscountedScore})` : "";
+  let out = `${emoji} Score: ${a.score}/100${replyNote} | ${a.charCount} chars | ${a.wordCount} words${mediaLabel(a)}\n`;
   out += `Format: ${a.format} | Hook: ${a.hook.type} (${a.hook.strength}/10)\n`;
   out += `\n`;
 
@@ -106,7 +109,8 @@ export function formatAnalysisTelegram(a: Analysis): string {
 
 export function formatScoreTelegram(a: Analysis): string {
   const emoji = scoreEmoji(a.score);
-  return `${emoji} ${a.score}/100 | ${a.format} | hook: ${a.hook.type} (${a.hook.strength}/10) | ${a.charCount} chars${mediaLabel(a)}`;
+  const replyNote = a.undiscountedScore !== undefined ? ` (raw: ${a.undiscountedScore})` : "";
+  return `${emoji} ${a.score}/100${replyNote} | ${a.format} | hook: ${a.hook.type} (${a.hook.strength}/10) | ${a.charCount} chars${mediaLabel(a)}`;
 }
 
 export function formatSignalsTelegram(a: Analysis): string {
@@ -155,8 +159,51 @@ export function formatFormatsTelegram(formats: FormatTemplate[]): string {
   return out;
 }
 
+// --- Compare ---
+
+export function formatCompareTelegram(analyses: Analysis[]): string {
+  const sorted = [...analyses].sort((a, b) => b.score - a.score);
+
+  let out = `📊 Comparison (${sorted.length} tweets):\n\n`;
+  out += `#  Score  Format          Hook\n`;
+  out += `─  ─────  ──────────────  ────\n`;
+
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i];
+    const emoji = scoreEmoji(a.score);
+    const rank = String(i + 1).padEnd(2);
+    const score = `${emoji} ${String(a.score).padStart(3)}`.padEnd(7);
+    const format = a.format.padEnd(16);
+    const hook = `${a.hook.type} (${a.hook.strength}/10)`;
+    const winner = i === 0 ? "  ← winner" : "";
+    const replyNote = a.undiscountedScore !== undefined ? ` [raw: ${a.undiscountedScore}]` : "";
+    out += `${rank} ${score} ${format} ${hook}${replyNote}${winner}\n`;
+  }
+
+  out += `\n`;
+
+  // Show preview of each tweet (truncated)
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i];
+    const preview = a.text.replace(/\n/g, " ").slice(0, 80);
+    const ellipsis = a.text.length > 80 ? "..." : "";
+    out += `#${i + 1}: "${preview}${ellipsis}"\n`;
+  }
+
+  return out;
+}
+
 // --- JSON ---
 
 export function formatAnalysisJson(a: Analysis): string {
   return JSON.stringify(a, null, 2);
+}
+
+export function formatCompareJson(analyses: Analysis[]): string {
+  const sorted = [...analyses].sort((a, b) => b.score - a.score);
+  return JSON.stringify({
+    count: sorted.length,
+    winner: 0,
+    results: sorted,
+  }, null, 2);
 }

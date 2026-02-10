@@ -49,13 +49,15 @@ export interface SignalScores {
 export interface MediaOptions {
   image?: boolean;
   video?: boolean;
+  reply?: boolean;
 }
 
 export interface Analysis {
   text: string;
   charCount: number;
   wordCount: number;
-  score: number;            // 0-100 composite
+  score: number;            // 0-100 composite (with reply discount if applicable)
+  undiscountedScore?: number; // score before reply discount (only present with --reply)
   signals: SignalScores;
   format: string;           // detected format
   hook: HookAnalysis;
@@ -441,7 +443,7 @@ function computeSignals(text: string, hook: HookAnalysis, media: MediaOptions = 
   };
 }
 
-function computeCompositeScore(signals: SignalScores): number {
+function computeCompositeScore(signals: SignalScores, options?: { replyDiscount?: boolean }): number {
   // Weights derived from the published X algorithm (twitter/the-algorithm, April 2023).
   //
   // The actual model predicts 10 engagement probabilities and scores each tweet as:
@@ -496,7 +498,11 @@ function computeCompositeScore(signals: SignalScores): number {
     negativeFeedback * 74.0 +           // is_negative_feedback_v2
     signals.report * 369.0;             // is_report_tweet_clicked
 
-  const raw = positiveScore - negativeScore;
+  let raw = positiveScore - negativeScore;
+
+  // Reply discount: 0.75x multiplier applied to ALL reply tweets.
+  // From the algorithm's heuristic rescoring (ReplyDownRankerParams.replyDownRankFactor).
+  if (options?.replyDiscount) raw *= 0.75;
 
   // Normalize to 0-100 using sqrt scaling.
   // maxRaw is calibrated to the practical ceiling of text+media analysis (~830 raw),
@@ -511,6 +517,17 @@ function computeCompositeScore(signals: SignalScores): number {
 
 function generateSuggestions(text: string, signals: SignalScores, hook: HookAnalysis, format: string, media: MediaOptions = {}): string[] {
   const suggestions: string[] = [];
+
+  // Reply-specific suggestions
+  if (media.reply) {
+    suggestions.push("Reply tweets get a 0.75x algorithm discount — make the content strong enough to overcome it");
+    if (signals.reply < 7) {
+      suggestions.push("Ask a follow-up question to spark conversation (75.0x) — this is how replies beat the discount");
+    }
+    if (!UNIQUE_VALUE_PATTERNS.some((p) => p.test(text))) {
+      suggestions.push("Add your own insight or experience rather than just agreeing — drive profile clicks (12.0x)");
+    }
+  }
 
   // Hook
   if (hook.type === "none") {
@@ -608,7 +625,8 @@ export function analyze(text: string, media: MediaOptions = {}): Analysis {
   const hook = analyzeHook(text);
   const format = detectFormat(text);
   const signals = computeSignals(text, hook, media);
-  const score = computeCompositeScore(signals);
+  const score = computeCompositeScore(signals, { replyDiscount: !!media.reply });
+  const undiscountedScore = media.reply ? computeCompositeScore(signals) : undefined;
   const suggestions = generateSuggestions(text, signals, hook, format, media);
   const warnings = generateWarnings(text, signals);
 
@@ -617,6 +635,7 @@ export function analyze(text: string, media: MediaOptions = {}): Analysis {
     charCount: text.length,
     wordCount: text.split(/\s+/).filter(Boolean).length,
     score,
+    ...(undiscountedScore !== undefined && { undiscountedScore }),
     signals,
     format,
     hook,

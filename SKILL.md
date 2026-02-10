@@ -13,7 +13,7 @@ description: >
 
 # X Algorithm Tweet Optimization
 
-Analyze and optimize tweets based on the open-source X ranking algorithm ([xai-org/x-algorithm](https://github.com/xai-org/x-algorithm)). This skill encodes how the "For You" feed actually works — the 19 engagement signals, weighted scoring, and ranking factors — into actionable guidance for crafting tweets that perform.
+Analyze and optimize tweets based on the open-source X ranking algorithm ([twitter/the-algorithm](https://github.com/twitter/the-algorithm)). This skill encodes how the "For You" feed actually works — the 19 engagement signals, weighted scoring, and ranking factors — into actionable guidance for crafting tweets that perform.
 
 For full algorithm details: read `references/x-algorithm.md`.
 
@@ -49,6 +49,14 @@ bun run x-algo.ts signals "<tweet text>"
 
 Detailed breakdown of all 19 algorithm signals (0-10 scale each). Shows which positive signals the tweet triggers and any negative signal risks.
 
+### Compare
+
+```bash
+bun run x-algo.ts compare "tweet A|||tweet B|||tweet C"
+```
+
+Score multiple drafts in one call, ranked by score. Separate tweets with `|||`. Use for A/B testing drafts — an agent can generate several versions and pick the winner. Supports all flags (`--image`, `--video`, `--reply`, `--json`).
+
 ### Formats
 
 ```bash
@@ -80,6 +88,23 @@ Use `--image` when the tweet will include an attached image (screenshot, chart, 
 Use `--video` when the tweet will include an attached video (demo, walkthrough, clip, etc.). Unlocks the video_quality_view signal (otherwise stuck at 0) and boosts dwell, share, and favorite signals.
 
 When crafting tweets, always consider whether media should be part of the post — then pass the appropriate flag to get an accurate score.
+
+### Reply Flag
+
+All analysis commands (`analyze`, `score`, `signals`, `compare`) support the `--reply` flag:
+
+```bash
+bun run x-algo.ts analyze "<tweet text>" --reply
+bun run x-algo.ts score "<tweet text>" --reply
+bun run x-algo.ts compare "reply A|||reply B" --reply
+```
+
+Use `--reply` when the tweet is a reply to someone else's post. The X algorithm applies a **0.75x discount** to ALL reply tweets (`ReplyDownRankerParams.replyDownRankFactor`). With `--reply`, the tool:
+- Applies the 0.75x discount to the composite score
+- Shows both the discounted score and the raw (undiscounted) score
+- Generates reply-specific suggestions for overcoming the discount
+
+When an agent is building conversation (the 75.0x signal), it needs to reply — but those replies face a 25% penalty. Use `--reply` to ensure reply content is strong enough to still rank well despite the discount.
 
 All commands also support `--json` for structured output.
 
@@ -189,18 +214,21 @@ Run the draft through the CLI:
 bun run x-algo.ts analyze "your draft tweet"
 bun run x-algo.ts analyze "your draft tweet" --image   # if attaching an image
 bun run x-algo.ts analyze "your draft tweet" --video   # if attaching a video
+bun run x-algo.ts analyze "your reply tweet" --reply   # if replying to someone
 ```
 
 Review the score, signal breakdown, and suggestions. Iterate on the draft. Target:
 - Score: 65+ is good, 85+ is great, 95+ is exceptional
+- For replies (with `--reply`): 55+ is good, 70+ is great (raw score before 0.75x discount)
 - No negative signal above 3/10
 - Reply signal at 7+/10 (highest-impact signal in the algorithm)
 - At least 2-3 other positive signals at 6+/10
 
-Compare multiple versions:
+Compare multiple versions in one call:
 ```bash
-bun run x-algo.ts score "version A"
-bun run x-algo.ts score "version B" --image
+bun run x-algo.ts compare "version A|||version B|||version C"
+bun run x-algo.ts compare "version A|||version B" --image
+bun run x-algo.ts compare "reply A|||reply B" --reply
 ```
 
 ### 7. Final Checklist

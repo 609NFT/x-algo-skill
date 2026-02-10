@@ -8,6 +8,8 @@ Uses the [published production weights](https://github.com/twitter/the-algorithm
 
 - **Score** any draft tweet 0-100 against all 19 algorithm signals
 - **Analyze** with full signal breakdown, hook detection, and suggestions
+- **Compare** multiple drafts in one call — ranked by score
+- **Reply mode** — `--reply` applies the algorithm's 0.75x reply discount
 - **Format templates** — 8 proven tweet formats with examples
 - **Media flags** — `--image` and `--video` for accurate media-aware scoring
 - **Anti-pattern detection** — warns about reach-killing mistakes
@@ -60,6 +62,12 @@ bun run x-algo.ts analyze "Unpopular opinion: most content strategies are just p
 # Quick score — one-line 0-100 with format and hook summary
 bun run x-algo.ts score "7 things I learned reading the X algorithm source code:"
 
+# Compare multiple drafts — ranked by score, pick the winner
+bun run x-algo.ts compare "version A|||version B|||version C"
+
+# Reply scoring — applies the algorithm's 0.75x reply discount
+bun run x-algo.ts score "Great point! Here's what I'd add..." --reply
+
 # Signal breakdown — all 19 signals on a 0-10 scale
 bun run x-algo.ts signals "What's the most underrated skill in tech right now?"
 
@@ -74,7 +82,8 @@ bun run x-algo.ts reference scoring
 ```
 --image       Indicate an image will be attached (boosts photo_expand, dwell, click)
 --video       Indicate a video will be attached (boosts video_view, dwell, share)
---json        Structured JSON output (works with analyze, signals, formats)
+--reply       Apply the algorithm's 0.75x reply discount (for reply tweets)
+--json        Structured JSON output (works with analyze, signals, compare, formats)
 ```
 
 ## `--image` / `--video` Flags
@@ -98,6 +107,28 @@ bun run x-algo.ts score "Before and after" --image --video
 |------|----------------|
 | `--image` | photo_expand +5, dwell +1, click +1, favorite +1 |
 | `--video` | video_view +7, dwell +2, dwell_time +2, photo_expand +2, share +1, favorite +1 |
+
+## `--reply` Flag
+
+The X algorithm applies a **0.75x discount** to all reply tweets ([source](https://github.com/twitter/the-algorithm)). Use `--reply` to see the actual discounted score:
+
+```bash
+bun run x-algo.ts score "Great reply with insight. Here's what I learned — what do you think?" --reply
+# ✅ 70/100 (raw: 80) | question | hook: question (8/10) | 68 chars | ↩️ reply (0.75x)
+```
+
+Shows both the effective score (with discount) and the raw score (without). Reply-specific suggestions help you write replies strong enough to overcome the 25% penalty.
+
+## `compare` Command
+
+Score multiple drafts in one call, ranked by score:
+
+```bash
+bun run x-algo.ts compare "version A|||version B|||version C"
+bun run x-algo.ts compare "reply A|||reply B" --reply --json
+```
+
+Separate tweets with `|||`. The winner is highlighted. Supports all flags.
 
 ## Published Algorithm Weights
 
