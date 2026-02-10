@@ -1,0 +1,185 @@
+#!/usr/bin/env bun
+/**
+ * x-algo — CLI for tweet optimization based on the X algorithm.
+ *
+ * Commands:
+ *   analyze "<tweet>"           Full analysis against algorithm signals
+ *   score "<tweet>"             Quick composite score (0-100)
+ *   signals "<tweet>"           Detailed signal breakdown
+ *   formats                     List high-performing tweet format templates
+ *   reference [topic]           Quick algorithm reference lookup
+ */
+
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
+import { analyze, FORMATS } from "./lib/analyze";
+import * as fmt from "./lib/format";
+
+const SKILL_DIR = typeof import.meta.dir === "string"
+  ? import.meta.dir
+  : dirname(fileURLToPath(import.meta.url));
+const REFERENCE_PATH = join(SKILL_DIR, "references", "x-algorithm.md");
+
+// --- Arg parsing ---
+
+const args = process.argv.slice(2);
+const command = args[0];
+
+function getFlag(name: string): boolean {
+  const idx = args.indexOf(`--${name}`);
+  if (idx >= 0) {
+    args.splice(idx, 1);
+    return true;
+  }
+  return false;
+}
+
+// --- Commands ---
+
+function cmdAnalyze() {
+  const asJson = getFlag("json");
+  const text = args.slice(1).join(" ");
+
+  if (!text) {
+    console.error("Usage: x-algo.ts analyze <tweet text>");
+    process.exit(1);
+  }
+
+  const result = analyze(text);
+
+  if (asJson) {
+    console.log(fmt.formatAnalysisJson(result));
+  } else {
+    console.log(fmt.formatAnalysisTelegram(result));
+  }
+}
+
+function cmdScore() {
+  const text = args.slice(1).join(" ");
+
+  if (!text) {
+    console.error("Usage: x-algo.ts score <tweet text>");
+    process.exit(1);
+  }
+
+  const result = analyze(text);
+  console.log(fmt.formatScoreTelegram(result));
+}
+
+function cmdSignals() {
+  const asJson = getFlag("json");
+  const text = args.slice(1).join(" ");
+
+  if (!text) {
+    console.error("Usage: x-algo.ts signals <tweet text>");
+    process.exit(1);
+  }
+
+  const result = analyze(text);
+
+  if (asJson) {
+    console.log(JSON.stringify(result.signals, null, 2));
+  } else {
+    console.log(fmt.formatSignalsTelegram(result));
+  }
+}
+
+function cmdFormats() {
+  const asJson = getFlag("json");
+
+  if (asJson) {
+    console.log(JSON.stringify(FORMATS, null, 2));
+  } else {
+    console.log(fmt.formatFormatsTelegram(FORMATS));
+  }
+}
+
+function cmdReference() {
+  const topic = args.slice(1).join(" ").toLowerCase();
+
+  let content: string;
+  try {
+    content = readFileSync(REFERENCE_PATH, "utf-8");
+  } catch {
+    console.error("Reference file not found at", REFERENCE_PATH);
+    process.exit(1);
+  }
+
+  if (!topic) {
+    console.log(content);
+    return;
+  }
+
+  // Extract relevant sections based on topic keyword
+  const sections = content.split(/^## /m).slice(1);
+  const matches = sections.filter((s) => s.toLowerCase().includes(topic));
+
+  if (matches.length === 0) {
+    console.log(`No reference sections matching "${topic}". Available topics:`);
+    for (const s of sections) {
+      const title = s.split("\n")[0].trim();
+      console.log(`  • ${title}`);
+    }
+    return;
+  }
+
+  for (const m of matches) {
+    console.log(`## ${m}`);
+  }
+}
+
+function usage() {
+  console.log(`x-algo — Tweet optimization based on the X algorithm
+
+Commands:
+  analyze "<tweet>"           Full analysis against all 19 algorithm signals
+  score "<tweet>"             Quick composite score (0-100)
+  signals "<tweet>"           Detailed signal breakdown (positive + negative)
+  formats                     High-performing tweet format templates
+  reference [topic]           X algorithm reference (topics: signals, scoring, filters, etc.)
+
+Options:
+  --json                      JSON output (works with analyze, signals, formats)
+
+Examples:
+  bun run x-algo.ts analyze "Unpopular opinion: most content strategies are just procrastination"
+  bun run x-algo.ts score "7 things I learned reading the X algorithm source code:"
+  bun run x-algo.ts signals "What's the most underrated skill in tech?"
+  bun run x-algo.ts formats
+  bun run x-algo.ts reference scoring
+
+Based on: https://github.com/xai-org/x-algorithm`);
+}
+
+// --- Main ---
+
+function main() {
+  switch (command) {
+    case "analyze":
+    case "a":
+      cmdAnalyze();
+      break;
+    case "score":
+    case "s":
+      cmdScore();
+      break;
+    case "signals":
+    case "sig":
+      cmdSignals();
+      break;
+    case "formats":
+    case "f":
+      cmdFormats();
+      break;
+    case "reference":
+    case "ref":
+    case "r":
+      cmdReference();
+      break;
+    default:
+      usage();
+  }
+}
+
+main();
