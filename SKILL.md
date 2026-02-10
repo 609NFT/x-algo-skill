@@ -1,14 +1,6 @@
 ---
 name: x-algo
-description: >
-  Tweet optimization agent powered by the open-source X algorithm. Analyzes, scores,
-  and helps craft tweets optimized for virality based on the 19 engagement signals
-  the X "For You" feed actually ranks on. Use when: (1) user says "optimize tweet",
-  "make this viral", "tweet score", "algorithm check", "rate this tweet",
-  "x algo", "/x-algo", (2) user is drafting a tweet and wants feedback on how
-  it will perform, (3) user wants to understand what makes tweets go viral,
-  (4) user wants tweet format templates or engagement strategies.
-  NOT for: posting tweets, reading tweets, or account management.
+description: "Score and optimize tweets against the X algorithm's 19 engagement signals. Use for: optimize tweet, make viral, tweet score, algorithm check, rate tweet, tweet formats."
 ---
 
 # X Algorithm Tweet Optimization
