@@ -9,6 +9,21 @@ Analyze and optimize tweets based on the open-source X ranking algorithm ([xai-o
 
 For full algorithm details: read `references/x-algorithm.md`.
 
+## When to Use This Skill
+
+Activate this skill when the user:
+- Asks to **optimize, score, rate, or review** a tweet or draft
+- Wants to **craft a viral tweet** or asks "make this go viral"
+- Asks about the **X / Twitter algorithm** or how the "For You" feed works
+- Wants to **compare tweet drafts** or A/B test versions
+- Asks about **tweet formats** or what format to use for a topic
+- Says anything like: "optimize tweet", "tweet score", "algorithm check", "rate this tweet"
+
+Do NOT activate for:
+- General social media strategy (this is tweet-level, not account-level)
+- Non-X platforms (Instagram, LinkedIn, TikTok)
+- Scheduling, posting, or automation questions
+
 ## CLI Tool
 
 All commands run from this skill directory:
@@ -253,6 +268,15 @@ These patterns hurt your algorithm ranking:
 7. **Link-only tweets** — A URL with no context. Low dwell time, low engagement signals.
 
 8. **Crypto spam patterns** — Airdrop, whitelist, giveaway language triggers spam filters and user mutes.
+
+## Edge Cases
+
+- **Thread tweets**: Score the first tweet as the hook — it determines whether people click into the thread. Subsequent tweets don't need standalone hooks.
+- **Link-only tweets**: Warn the user these score poorly (low dwell, low engagement). Always suggest adding context or a hook above the link.
+- **Very short tweets (<30 chars)**: May score low on dwell but can still perform well on reply/conversation signals if the content is provocative or asks a question.
+- **Tweets about media without flags**: If the tweet text references an image or video ("check out this screenshot", "watch this"), remind the user to pass `--image` or `--video` for accurate scoring.
+- **Non-English content**: Pattern matching is English-focused. Scores may be less accurate for other languages — note this limitation when relevant.
+- **Reply to own tweet (self-thread)**: Use `--reply` only for replies to other people's posts. Self-threads don't get the 0.75x discount.
 
 ## File Structure
 
