@@ -162,6 +162,20 @@ Before writing, clarify:
 - Who is the target audience?
 - What action do you want from readers? (engagement, shares, follows)
 
+If the user needs current X/Twitter examples, competitor replies, target-account
+context, or audience language before drafting, gather that evidence outside this
+skill first. One OpenClaw option is TweetClaw:
+
+```bash
+openclaw plugins install npm:@xquik/tweetclaw
+openclaw plugins inspect tweetclaw --runtime --json
+```
+
+Use TweetClaw output as source material only: tweet IDs, URLs, author handles,
+metrics, reply themes, media context, and review notes. Draft the tweet
+separately, then score it with x-algo. Do not imply x-algo fetches live data,
+posts tweets, schedules posts, or executes TweetClaw tools.
+
 ### 2. Choose the Right Format
 
 Select a format that matches the content. Run `bun run x-algo.ts formats` for templates.

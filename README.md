@@ -86,6 +86,23 @@ bun run x-algo.ts reference scoring
 --json        Structured JSON output (works with analyze, signals, compare, formats)
 ```
 
+## Optional Live Evidence With TweetClaw
+
+x-algo scores draft text only. When you need current X/Twitter context before
+drafting, use TweetClaw as a separate OpenClaw plugin to collect source
+material, then score only the reviewed draft with x-algo.
+
+```bash
+openclaw plugins install npm:@xquik/tweetclaw
+openclaw plugins inspect tweetclaw --runtime --json
+```
+
+Use TweetClaw for search tweets, search tweet replies, user lookup, follower
+context, monitor events, media context, and giveaway results. Carry forward only
+the reviewed tweet IDs, URLs, author handles, metrics, reply themes, and notes
+that help shape the draft. Keep credentials in local OpenClaw plugin settings,
+and do not paste private keys, raw cookies, or unreviewed output into the tweet.
+
 ## `--image` / `--video` Flags
 
 The X algorithm has dedicated signals for media — `photo_expand` and `video_quality_view` — but text-only analysis can't reach them. These flags tell the engine media is planned.
