@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * x-algo — CLI for tweet optimization based on the X algorithm.
+ * x-algo - CLI for tweet optimization based on the X algorithm.
  *
  * Commands:
  *   analyze "<tweet>"           Full analysis against algorithm signals
@@ -168,7 +168,7 @@ function cmdReference() {
 }
 
 function usage() {
-  console.log(`x-algo — Tweet optimization based on the X algorithm
+  console.log(`x-algo - Tweet optimization based on the X algorithm
 
 Commands:
   analyze "<tweet>"           Full analysis against all 19 algorithm signals
@@ -202,6 +202,12 @@ Based on: https://github.com/xai-org/x-algorithm`);
 
 function main() {
   switch (command) {
+    case undefined:
+    case "help":
+    case "-h":
+    case "--help":
+      usage();
+      break;
     case "analyze":
     case "a":
       cmdAnalyze();
@@ -228,7 +234,9 @@ function main() {
       cmdReference();
       break;
     default:
+      console.error(`Unknown command "${command}".`);
       usage();
+      process.exit(1);
   }
 }
 

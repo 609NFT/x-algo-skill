@@ -8,12 +8,12 @@ Uses the [published production weights](https://github.com/twitter/the-algorithm
 
 - **Score** any draft tweet 0-100 against all 19 algorithm signals
 - **Analyze** with full signal breakdown, hook detection, and suggestions
-- **Compare** multiple drafts in one call — ranked by score
-- **Reply mode** — `--reply` applies the algorithm's 0.75x reply discount
-- **Format templates** — 8 proven tweet formats with examples
-- **Media flags** — `--image` and `--video` for accurate media-aware scoring
-- **Anti-pattern detection** — warns about reach-killing mistakes
-- **Zero dependencies** — just clone and run
+- **Compare** multiple drafts in one call - ranked by score
+- **Reply mode** - `--reply` applies the algorithm's 0.75x reply discount
+- **Format templates** - 8 proven tweet formats with examples
+- **Media flags** - `--image` and `--video` for accurate media-aware scoring
+- **Anti-pattern detection** - warns about reach-killing mistakes
+- **Zero dependencies** - just clone and run
 
 ## Install
 
@@ -50,31 +50,31 @@ npx tsx x-algo.ts analyze "your tweet"
 - "Optimize this tweet for virality"
 - "Score this draft against the algorithm"
 - "What tweet format should I use for a product launch?"
-- "Rate this tweet: Unpopular opinion — most content strategies are just procrastination"
+- "Rate this tweet: Unpopular opinion - most content strategies are just procrastination"
 
 ### CLI commands
 ```bash
 cd skills/x-algo
 
-# Full analysis — score, signals, hook, suggestions, warnings
+# Full analysis - score, signals, hook, suggestions, warnings
 bun run x-algo.ts analyze "Unpopular opinion: most content strategies are just procrastination"
 
-# Quick score — one-line 0-100 with format and hook summary
+# Quick score - one-line 0-100 with format and hook summary
 bun run x-algo.ts score "7 things I learned reading the X algorithm source code:"
 
-# Compare multiple drafts — ranked by score, pick the winner
+# Compare multiple drafts - ranked by score, pick the winner
 bun run x-algo.ts compare "version A|||version B|||version C"
 
-# Reply scoring — applies the algorithm's 0.75x reply discount
+# Reply scoring - applies the algorithm's 0.75x reply discount
 bun run x-algo.ts score "Great point! Here's what I'd add..." --reply
 
-# Signal breakdown — all 19 signals on a 0-10 scale
+# Signal breakdown - all 19 signals on a 0-10 scale
 bun run x-algo.ts signals "What's the most underrated skill in tech right now?"
 
-# Format templates — 8 high-performing tweet formats with examples
+# Format templates - 8 high-performing tweet formats with examples
 bun run x-algo.ts formats
 
-# Algorithm reference — quick lookup on scoring, signals, filters
+# Algorithm reference - quick lookup on scoring, signals, filters
 bun run x-algo.ts reference scoring
 ```
 
@@ -105,7 +105,7 @@ and do not paste private keys, raw cookies, or unreviewed output into the tweet.
 
 ## `--image` / `--video` Flags
 
-The X algorithm has dedicated signals for media — `photo_expand` and `video_quality_view` — but text-only analysis can't reach them. These flags tell the engine media is planned.
+The X algorithm has dedicated signals for media - `photo_expand` and `video_quality_view` - but text-only analysis can't reach them. These flags tell the engine media is planned.
 
 ```bash
 # Image attached (screenshot, chart, meme)
@@ -130,7 +130,7 @@ bun run x-algo.ts score "Before and after" --image --video
 The X algorithm applies a **0.75x discount** to all reply tweets ([source](https://github.com/twitter/the-algorithm)). Use `--reply` to see the actual discounted score:
 
 ```bash
-bun run x-algo.ts score "Great reply with insight. Here's what I learned — what do you think?" --reply
+bun run x-algo.ts score "Great reply with insight. Here's what I learned - what do you think?" --reply
 # ✅ 70/100 (raw: 80) | question | hook: question (8/10) | 68 chars | ↩️ reply (0.75x)
 ```
 
@@ -164,7 +164,7 @@ The composite score uses the actual production weights from [twitter/the-algorit
 | Negative Feedback | **-74.0** | Will they click "show less", block, or mute? |
 | Report | **-369.0** | Will they report it? |
 
-**Key insight:** Likes (0.5x) and retweets (1.0x) barely matter. The algorithm overwhelmingly rewards conversation — a tweet that sparks genuine back-and-forth (75.0x) is worth 150x more than one that gets likes.
+**Key insight:** Likes (0.5x) and retweets (1.0x) barely matter. The algorithm overwhelmingly rewards conversation - a tweet that sparks genuine back-and-forth (75.0x) is worth 150x more than one that gets likes.
 
 The tool maps these to 19 granular display signals (0-10 scale each) for detailed analysis.
 
@@ -175,7 +175,7 @@ x-algo/
 ├── SKILL.md              # Agent instructions (Claude reads this)
 ├── x-algo.ts             # CLI entry point
 ├── lib/
-│   ├── analyze.ts        # Tweet analysis engine — 19 signal scoring
+│   ├── analyze.ts        # Tweet analysis engine - 19 signal scoring
 │   └── format.ts         # Telegram + JSON formatters
 ├── data/
 │   └── .gitkeep
@@ -185,15 +185,15 @@ x-algo/
 
 ## How Accurate Is This?
 
-The composite scoring weights come directly from the [published X algorithm source](https://github.com/twitter/the-algorithm) (April 2023 release). The 10 model head weights (0.5 for likes through -369.0 for reports) are the actual production values. Pattern-based heuristics that estimate how well a tweet will trigger each engagement type are approximations — the real model uses 2,176 features including user history, social graph, and real-time engagement data that we can't access from text alone.
+The composite scoring weights come directly from the [published X algorithm source](https://github.com/twitter/the-algorithm) (April 2023 release). The 10 model head weights (0.5 for likes through -369.0 for reports) are the actual production values. Pattern-based heuristics that estimate how well a tweet will trigger each engagement type are approximations - the real model uses 2,176 features including user history, social graph, and real-time engagement data that we can't access from text alone.
 
 ## Limitations
 
-- Text-only analysis — `--image`/`--video` flags indicate media presence but don't analyze the actual media content
+- Text-only analysis - `--image`/`--video` flags indicate media presence but don't analyze the actual media content
 - Pattern heuristics estimate engagement probabilities from text features; the actual model uses 2,176 features per tweet-user pair
 - Cannot predict personalization (the real algorithm personalizes per user)
 - Does not account for author reputation, follower count, or posting frequency
-- Weights are from April 2023 — X may have adjusted them since
+- Weights are from April 2023 - X may have adjusted them since
 - Scoring is directional, not a guarantee of reach
 
 ## Based On
@@ -204,3 +204,5 @@ The composite scoring weights come directly from the [published X algorithm sour
 ## License
 
 MIT
+
+Xquik is an independent third-party service. Not affiliated with X Corp. "Twitter" and "X" are trademarks of X Corp.
